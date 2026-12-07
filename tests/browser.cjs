@@ -587,6 +587,69 @@ const root = path.resolve(__dirname, '..');
       await noOverflow(page); await screenshot(page, 'fantasy-rounds');
     }, { players: fantasyPlayers, rosters: fantasyRosters, expectedWrites: 5 }, { width: 390, height: 844 });
 
+    await scenario('Fantasy: edição manual de NPC preserva a escalação até o fim da rodada', async page => {
+      await ready(page);
+      await page.evaluate(() => {
+        const fantasy = __mockData.market.fantasy;
+        fantasy.settings.geminiEnabled = false;
+        fantasy.rounds.r1.seasonId = 'T2';
+        fantasy.participants.manual = { type: 'npc', displayName: 'NPC Manual', strategy: 'value', squad: emptySquad() };
+        fantasy.participants.auto = { type: 'npc', displayName: 'NPC Automático', strategy: 'stars', squad: emptySquad() };
+        openAdmin();
+        renderAdminPanel('fantasy');
+      });
+      const edit = page.locator('[data-fx-edit-npc="manual"]');
+      const dialog = page.getByRole('dialog', { name: 'Editar escalação · NPC Manual' });
+      await edit.click();
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      assert.equal(await page.evaluate(() => __writes.length), 0);
+      await edit.click();
+      const save = dialog.getByRole('button', { name: 'Salvar escalação' });
+      assert.equal(await save.isEnabled(), false);
+      await page.setViewportSize({ width: 390, height: 760 });
+      const bounds = await dialog.boundingBox();
+      assert.ok(bounds.x > 0 && bounds.y > 0 && bounds.x + bounds.width < 390);
+      const picks = await page.evaluate(() => fantasyEligiblePlayers().slice(0, 6).map(p => p.key));
+      for (let i = 0; i < 5; i++) await dialog.getByLabel('Titular ' + (i + 1)).selectOption(picks[i]);
+      await dialog.getByLabel('Reserva').selectOption(picks[0]);
+      await dialog.getByLabel('Capitão').selectOption(picks[3]);
+      assert.equal(await save.isEnabled(), false);
+      await dialog.getByLabel('Reserva').selectOption(picks[5]);
+      await save.click();
+      await dialog.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.lastSquadSource), 'manual');
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.squad.captainKey), picks[3]);
+      await page.evaluate(() => fxAdminRebuildNpcs());
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.squad.captainKey), picks[3]);
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.auto.lastSquadSource), 'deterministic');
+      await edit.click();
+      await page.evaluate(() => {
+        __mockData.market.fantasy.settings.marketStatus = 'LOCKED';
+        __mockEmit();
+      });
+      await dialog.getByLabel('Capitão').selectOption(picks[2]);
+      await save.click();
+      await dialog.getByText('O mercado fechou ou a rodada mudou. Atualize o painel.').waitFor();
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.squad.captainKey), picks[3]);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      await page.evaluate(async () => {
+        const fantasy = __mockData.market.fantasy;
+        fantasy.settings = { ...fantasy.settings, currentRoundId: 'r2', marketStatus: 'OPEN' };
+        fantasy.rounds.r2 = { id: 'r2', seasonId: 'T2', rodadaNumber: 2, status: 'OPEN' };
+        __mockEmit();
+        await fxAdminRebuildNpcs();
+      });
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.lastSquadSource), 'deterministic');
+    }, {
+      admin: true, expectedWrites: 4,
+      rosters: Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['Equipe ' + i,
+        [{ n: 'Agente A' + i, role: 'titular' }, { n: 'Agente B' + i, role: 'titular' }]])),
+      players: Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['A', 'B'].map(letter => [
+        'Equipe ' + i + '_Agente ' + letter + i,
+        { name: 'Agente ' + letter + i, team: 'Equipe ' + i, status: 'ativo', marketValue: 2000000 }
+      ])).flat())
+    });
+
     await scenario('Fantasy: agentes indisponíveis não aparecem e nomes especiais permanecem texto', async page => {
       await ready(page, '?fantasy=market');
       await page.waitForSelector('#fxMarketGrid .fx-card');

@@ -275,3 +275,21 @@ body.fantasy-mode main.fx-hide-official > [id^="view-"] { display: none !importa
 .fx-round-card { overflow-wrap: anywhere; }
 .fx-analysis { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
 .fx-analysis p { white-space: pre-wrap; line-height: 1.6; }
+
+#fxNpcSquadEditor {
+  margin: auto;
+  width: min(660px, calc(100% - 28px));
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 22px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+}
+#fxNpcSquadEditor::backdrop { background: #030916cc; }
+#fxNpcSquadEditor h2 { font: 700 26px/1.2 var(--display-font); }
+#fxNpcSquadEditor p { margin: 12px 0; font-size: 13px; line-height: 1.5; }
+#fxNpcSquadEditor .admin-form-grid label { min-width: 0; }
+#fxNpcSquadEditor select { width: 100%; min-width: 0; min-height: 40px; }
+#fxNpcSquadEditor .admin-actions { flex-wrap: wrap; gap: 10px; }

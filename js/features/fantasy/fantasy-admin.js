@@ -28,6 +28,7 @@ function renderFantasyAdmin() {
   const parts = window.AppState.fantasy.participants || {};
   const humans = Object.entries(parts).filter(([,p]) => p && p.type !== "npc");
   const npcs = Object.entries(parts).filter(([,p]) => p && p.type === "npc");
+  const canEditNpc = !!s.currentRoundId && isFantasyMarketOpen();
   const rounds = Object.values(window.AppState.fantasy.rounds || {}).sort((a,b)=>(a.rodadaNumber||0)-(b.rodadaNumber||0));
   const open = isFantasyMarketOpen();
   const currentRoundNumber = Number((window.AppState.fantasy.rounds || {})[s.currentRoundId || ""]?.rodadaNumber)
@@ -135,7 +136,7 @@ function renderFantasyAdmin() {
             <tr>
               <td>${p.avatar||""}</td>
               <td>${p.displayName}<br><small>${p.teamName||""}</small></td>
-              <td>${p.strategy}${p.superfanTeam?" · "+p.superfanTeam:""}<br><small>${p.lastSquadSource === "gemini" ? "Gemini" : p.lastSquadSource === "deterministic" ? "Fallback" : "—"}</small></td>
+              <td>${p.strategy}${p.superfanTeam?" · "+p.superfanTeam:""}<br><small>${p.lastSquadSource === "manual" ? "Manual" : p.lastSquadSource === "gemini" ? "Gemini" : p.lastSquadSource === "deterministic" ? "Fallback" : "—"}</small></td>
               <td>
                 <button class="btn-sm ${p.active!==false?"btn-primary":"btn-gray"}" onclick="fxAdminToggleNpc('${id}', ${p.active===false})">
                   ${p.active===false?"Off":"On"}
@@ -144,7 +145,11 @@ function renderFantasyAdmin() {
               <td style="font-weight:800;color:${statusColor}">${audit.valid ? "✓ 6/6" : `⚠ ${audit.count}/6`}</td>
               <td>${fxAdminMoney(audit.spent)}</td>
               <td>${fxAdminMoney(audit.budgetRemaining)}</td>
-              <td><button class="btn-gray btn-sm" onclick="fxAdminViewNpcSquad('${id}')">Ver escalação</button></td>
+              <td>
+                <button class="btn-gray btn-sm" onclick="fxAdminViewNpcSquad('${id}')">Ver escalação</button>
+                <button class="btn-gray btn-sm" data-fx-edit-npc="${escapeHTML(id)}" onclick="fxAdminEditNpcSquad(this)" ${canEditNpc ? "" : "disabled"}>Editar escalação</button>
+                ${p.manualSquadRoundId === s.currentRoundId && s.currentRoundId ? '<small>Manual nesta rodada</small>' : ""}
+              </td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -486,7 +491,7 @@ function fxAdminViewNpcSquad(id) {
         </tbody>
       </table>
     </div>
-    <p style="margin-top:12px;font-size:.82rem;color:var(--text-muted)"><strong>Origem:</strong> ${p.lastSquadSource === "gemini" ? "Gemini 3.6 Flash" : p.lastSquadSource === "deterministic" ? "fallback determinístico" : "não registrada"}${p.lastComment ? `<br><strong>Comentário:</strong> ${p.lastComment}` : ""}</p>
+    <p style="margin-top:12px;font-size:.82rem;color:var(--text-muted)"><strong>Origem:</strong> ${p.lastSquadSource === "manual" ? "Manual" : p.lastSquadSource === "gemini" ? "Gemini 3.6 Flash" : p.lastSquadSource === "deterministic" ? "fallback determinístico" : "não registrada"}${p.lastComment ? `<br><strong>Comentário:</strong> ${p.lastComment}` : ""}</p>
   `;
   window._aiReviewData = null;
   const primaryAction = overlay.querySelector(".review-actions .btn-primary");
@@ -494,17 +499,126 @@ function fxAdminViewNpcSquad(id) {
   overlay.classList.add("open");
 }
 
+async function fxAdminNpcOpenRound(expectedRoundId) {
+  const settings = (await window.marketDb.ref("fantasy/settings").once("value")).val();
+  if (!expectedRoundId || settings?.currentRoundId !== expectedRoundId || !fxAdminNpcSettingsOpen(settings, expectedRoundId)) {
+    throw Error("O mercado fechou ou a rodada mudou. Atualize o painel.");
+  }
+  const round = (await fantasyRoundRef(expectedRoundId).once("value")).val();
+  if (!round || round.status !== "OPEN" || round.snapshot) throw Error("A rodada já está fechada.");
+  return settings;
+}
+
+function fxAdminNpcSettingsOpen(settings, roundId) {
+  const deadline = settings?.marketClosesAt ? Date.parse(settings.marketClosesAt) : Infinity;
+  return settings?.currentRoundId === roundId && settings.marketStatus === "OPEN"
+    && (!Number.isFinite(deadline) || Date.now() < deadline);
+}
+
+function fxAdminEditNpcSquad(trigger) {
+  ProfileData.requireAdmin();
+  if (!isFantasyMarketOpen() || !fantasySettings().currentRoundId) return;
+  const id = trigger.dataset.fxEditNpc;
+  const npc = window.AppState.fantasy.participants[id];
+  if (npc?.type !== "npc") return;
+  const { currentRoundId, budgetInitial } = fantasySettings();
+  const currentSquad = normalizeFantasySquad(npc.squad);
+  const map = fantasyPlayerMap();
+  const agents = fantasyEligiblePlayers().sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const select = (name, label, key) => `<label>${label}<select name="${name}">
+    <option value="">Escolher agente</option>
+    ${agents.map(agent => `<option value="${escapeHTML(agent.key)}" ${agent.key === key ? "selected" : ""}>${escapeHTML(agent.name)} · ${escapeHTML(agent.club)} · ${fxAdminMoney(playerPrice(agent.key))}</option>`).join("")}
+  </select></label>`;
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "fxNpcSquadEditor";
+  dialog.setAttribute("aria-labelledby", "fxNpcSquadTitle");
+  dialog.innerHTML = `<h2 id="fxNpcSquadTitle">Editar escalação · ${escapeHTML(npc.displayName || id)}</h2>
+    <p>A escalação manual fica protegida da remontagem automática nesta rodada.</p>
+    <form>
+      <div class="admin-form-grid">
+        ${currentSquad.starters.map((key, index) => select("starter", "Titular " + (index + 1), key)).join("")}
+        ${select("bench", "Reserva", currentSquad.bench)}
+        <label>Capitão<select name="captain"></select></label>
+      </div>
+      <p role="status" id="fxNpcSquadStatus"></p>
+      <div class="admin-actions">
+        <button type="button" class="btn-gray">Cancelar</button>
+        <button type="submit" class="btn-primary">Salvar escalação</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector("form");
+  const captain = form.elements.captain;
+  const status = dialog.querySelector("[role=status]");
+  const submit = form.querySelector('[type="submit"]');
+  const cancel = form.querySelector('[type="button"]');
+  function draft() {
+    return { starters: Array.from(form.elements.starter, field => field.value || null),
+      bench: form.elements.bench.value || null, captainKey: captain.value || null };
+  }
+  function review(previous = captain.value) {
+    const starters = [...new Set(draft().starters.filter(Boolean))];
+    captain.replaceChildren(new Option("Escolher titular", ""),
+      ...starters.map(key => new Option(map[key]?.name || key, key)));
+    captain.value = starters.includes(previous) ? previous : "";
+    const audit = auditNpcSquad(draft(), budgetInitial);
+    status.textContent = `Gasto ${fxAdminMoney(audit.spent)} · Saldo ${fxAdminMoney(audit.budgetRemaining)}`
+      + (audit.valid ? "" : " · " + audit.errors.join(" · "));
+    submit.disabled = !audit.valid;
+  }
+  form.addEventListener("change", () => review());
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    const replacement = [...document.querySelectorAll("[data-fx-edit-npc]")].find(button => button.dataset.fxEditNpc === id);
+    (trigger.isConnected ? trigger : replacement)?.focus();
+  }, { once: true });
+  dialog.addEventListener("cancel", event => { if (cancel.disabled) event.preventDefault(); });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const squad = draft();
+    submit.disabled = cancel.disabled = true;
+    try {
+      ProfileData.requireAdmin();
+      const settings = await fxAdminNpcOpenRound(currentRoundId);
+      const audit = auditNpcSquad(squad, settings.budgetInitial);
+      if (!audit.valid) throw Error(audit.errors.join(" · "));
+      const result = await window.marketDb.ref("fantasy/participants/" + id).transaction(current => {
+        if (current?.type !== "npc" || !Market.same(current.squad, npc.squad)
+          || current.lastSquadGeneratedAt !== npc.lastSquadGeneratedAt || !isFantasyMarketOpen()
+          || !fxAdminNpcSettingsOpen(fantasySettings(), currentRoundId)) return;
+        return { ...current, squad: audit.squad, budgetRemaining: audit.budgetRemaining,
+          lastSquadSource: "manual", lastComment: null, lastSquadGeneratedAt: Date.now(), manualSquadRoundId: currentRoundId };
+      }, undefined, false);
+      if (!result.committed) throw Error("A escalação ou a rodada mudou. Feche o editor e tente novamente.");
+      window.AppState.fantasy.participants[id] = result.snapshot.val();
+      renderFantasyAdmin();
+      dialog.close();
+    } catch (error) {
+      status.textContent = error.message;
+      submit.disabled = cancel.disabled = false;
+    }
+  });
+  review(currentSquad.captainKey);
+  dialog.showModal();
+}
+
 async function fxAdminRebuildNpcs() {
+  ProfileData.requireAdmin();
   if (!isFantasyMarketOpen()) { alert("Abra uma nova rodada antes de remontar NPCs."); return; }
-  const parts = window.AppState.fantasy.participants || {};
-  const updates = {};
-  const activeNpcs = Object.entries(parts).filter(([, p]) => p && p.type === "npc" && p.active !== false);
+  const currentRoundId = fantasySettings().currentRoundId;
+  const entries = Object.entries(window.AppState.fantasy.participants || {});
+  const activeNpcs = entries.filter(([, p]) => p?.type === "npc" && p.active !== false);
+  const eligible = activeNpcs.filter(([, p]) => p.manualSquadRoundId !== currentRoundId);
   const budget = fantasySettings().budgetInitial || 5000000;
+  const updates = [];
   const context = typeof buildNpcAIContext === "function" ? await buildNpcAIContext() : null;
   let aiCount = 0;
   let fallbackCount = 0;
 
-  for (const [id, p] of activeNpcs) {
+  for (const [id, p] of eligible) {
     const seed = {
       id,
       displayName: p.displayName,
@@ -529,23 +643,24 @@ async function fxAdminRebuildNpcs() {
       throw new Error(`${p.displayName || id}: não existe escalação válida de 6 agentes dentro de ${fxAdminMoney(budget)}. ${audit.errors.join(" · ")}`);
     }
 
-    if (built.source === "gemini") aiCount++;
+    updates.push({ id, p, built, audit });
+  }
+
+  if (updates.length) await fxAdminNpcOpenRound(currentRoundId);
+  let preserved = activeNpcs.length - eligible.length;
+  for (const { id, p, built, audit } of updates) {
+    const outcome = await window.marketDb.ref("fantasy/participants/" + id).transaction(current => {
+      if (current?.type !== "npc" || current.active === false || current.manualSquadRoundId === currentRoundId
+        || current.lastSquadGeneratedAt !== p.lastSquadGeneratedAt || !isFantasyMarketOpen()
+        || !fxAdminNpcSettingsOpen(fantasySettings(), currentRoundId)) return;
+      return { ...current, squad: audit.squad, budgetRemaining: audit.budgetRemaining,
+        lastComment: built.comment || null, lastSquadSource: built.source, lastSquadGeneratedAt: Date.now() };
+    }, undefined, false);
+    if (!outcome.committed) preserved++;
+    else if (built.source === "gemini") aiCount++;
     else fallbackCount++;
-
-    updates[id] = {
-      ...p,
-      squad: audit.squad,
-      budgetRemaining: audit.budgetRemaining,
-      lastComment: built.comment || p.lastComment || null,
-      lastSquadSource: built.source,
-      lastSquadGeneratedAt: Date.now()
-    };
   }
-
-  if (Object.keys(updates).length) {
-    await window.marketDb.ref("fantasy/participants").update(updates);
-  }
-  alert(`NPCs remontados e validados: ${activeNpcs.length}/${activeNpcs.length} com 6 agentes. ${aiCount} via Gemini · ${fallbackCount} via fallback determinístico.`);
+  alert(`NPCs remontados: ${aiCount + fallbackCount}/${activeNpcs.length}. ${aiCount} via Gemini · ${fallbackCount} pelas regras internas. ${preserved} escalação(ões) preservada(s).`);
   renderFantasyAdmin();
 }
 
