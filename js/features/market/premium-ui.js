@@ -58,9 +58,12 @@
       <div class="premium-grid">
         <section class="premium-panel spotlight-panel">${header("NO RADAR", "Agente em destaque")}${featuredMarkup}</section>
         <section class="premium-panel transfers-panel">${header("MOVIMENTAÇÕES", "Últimas transferências", link("transfers", "Ver todas"))}<ul class="premium-transfer-list">${transferRows || `<li class="empty-state">Nenhuma transferência registrada.</li>`}</ul><div class="panel-foot"><span class="official-dot"></span> Oficial e negociação identificados por registro.</div></section>
-        <section class="fantasy-promo"><span class="eyebrow">SEU CONHECIMENTO EM JOGO</span><div class="fantasy-emblem" aria-hidden="true">✦</div><h2>JET<br><span>FANTASY</span></h2><p>Monte seu esquadrão.<br>Escolha seu capitão.<br>Dispute cada ponto.</p><button class="btn-fantasy" onclick="enterFantasyMode()">Entrar no Fantasy <span aria-hidden="true">↗</span></button><small>5 titulares · 1 reserva · 1 capitão</small></section>
         <section class="premium-panel ranking-panel">${header("QUEM DITA O RITMO", "Ranking do mercado", link("rankings", "Explorar"))}<ol class="premium-value-list">${rankings || `<li class="empty-state">Valores ainda não disponíveis.</li>`}</ol></section>
         <section class="premium-panel news-panel">${header("BASTIDORES DA LIGA", "Central de rumores", link("rumors", "Ver central"))}${news || `<p class="empty-state">Nenhum rumor ativo. Novos registros aparecerão aqui.</p>`}</section>
+      </div>
+      <div class="jet-links">
+        <button type="button" class="btn-fantasy" onclick="enterFantasyMode()"><strong>Jet Fantasy</strong><span>Montar escalação</span><b aria-hidden="true">↗</b></button>
+        <a href="https://forum-jet.pages.dev/" target="_blank" rel="noopener"><strong>Jet Cards</strong><span>Ver coleção</span><b aria-hidden="true">↗</b></a>
       </div>`;
   }
 

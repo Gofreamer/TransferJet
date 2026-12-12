@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="./css/admin-sync.css?v=admin-sync-2"/>
   <link rel="stylesheet" href="./css/staff.css"/>
   <link rel="stylesheet" href="./css/compact.css?v=layout-2"/>
+  <link rel="stylesheet" href="./css/profiles.css?v=profiles-1"/>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Pular para o conteúdo</a>
@@ -105,7 +106,9 @@
     <!-- ==================== AGENTES ==================== -->
     <div id="view-players" class="hidden">
       <div class="section">
-        <h2 class="section-h">Agentes <span class="count" id="playersCount">0</span></h2>
+        <div class="directory-title"><h2 class="section-h">Agentes <span class="count" id="playersCount">0</span></h2>
+          <div class="view-switch" role="group" aria-label="Visualização de agentes"><button type="button" data-player-view="cards">▦ Cards</button><button type="button" data-player-view="list">☰ Lista</button></div>
+        </div>
         <div class="filters">
           <input type="search" id="playerSearch" aria-label="Buscar agente por nome" placeholder="Buscar pelo nome do agente..." oninput="renderPlayers()"/>
           <select id="playerClubFilter" aria-label="Filtrar por equipe" onchange="renderPlayers()">
@@ -292,18 +295,19 @@
   <script src="./js/features/fantasy/fantasy-data.js"></script>
   <script src="./js/features/fantasy/fantasy-rounds.js?v=admin-sync-1"></script>
   <script src="./js/features/fantasy/fantasy-cards.js"></script>
-  <script src="./js/features/fantasy/fantasy.js?v=layout-2"></script>
+  <script src="./js/features/fantasy/fantasy.js?v=profiles-1"></script>
   <script src="./js/features/fantasy/fantasy-admin.js?v=layout-2"></script>
 
   <script src="./js/features/market/market-ui.js?v=layout-2"></script>
-  <script src="./js/features/market/premium-ui.js"></script>
+  <script src="./js/features/market/premium-ui.js?v=profiles-1"></script>
   <script src="./js/features/market/profile-views.js?v=layout-2"></script>
   <script src="./js/features/market/club-legacy.js?v=layout-2"></script>
   <script src="./js/features/market/staff-views.js"></script>
   <script src="./js/features/admin/profile-editor.js?v=layout-2"></script>
   <script src="./js/features/admin/market-check.js?v=layout-2"></script>
-  <script src="./js/features/admin/admin-control.js?v=layout-2"></script>
-  <script src="./js/app.js?v=layout-2"></script>
+  <script src="./js/features/admin/admin-control.js?v=profiles-1"></script>
+  <script src="./js/features/market/profile-layout.js?v=profiles-1"></script>
+  <script src="./js/app.js?v=profiles-1"></script>
   <script src="./js/core/router.js"></script>
 </body>
 </html>

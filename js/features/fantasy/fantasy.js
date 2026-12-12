@@ -557,7 +557,7 @@ function renderFantasyRanking(container) {
         ${rows.map((r,i) => `
           <div class="fx-rank-row ${r.id===myId?"me":""}">
             <span class="fx-rank-pos">${i+1}º</span>
-            <span class="fx-rank-name">${fxEscapeHTML(r.name)} <small>${fxEscapeHTML(r.team)}</small></span>
+            <span class="fx-rank-name">${fxEscapeHTML(r.name)} ${f.participants[r.id]?.type==="npc" ? `<span class="fx-style">${fxEscapeHTML(FANTASY.STRATEGIES?.[f.participants[r.id].strategy]?.label || "NPC")}</span>` : ""} <small>${fxEscapeHTML(r.team)}</small></span>
             <span class="fx-rank-pts">${tab==="equity"?(typeof formatUSD==="function"?formatUSD(r.points,true):r.points):r.points}</span>
           </div>
         `).join("")}

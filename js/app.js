@@ -271,6 +271,7 @@ function renderPlayers() {
 
   const listEl = document.getElementById("playersList");
   if (!listEl) return;
+  if (ProfileLayout.listing(listEl,players)) return;
   if (!players.length) {
     listEl.innerHTML = `<p class="empty-state">Nenhum agente encontrado.</p>`;
     return;
@@ -682,10 +683,6 @@ function openPlayerProfile(key) {
         </div>
       ` : ""}
       ${p.peakValue ? `<div style="margin-top:8px;font-size:0.85rem;color:var(--text-muted)">Maior valor da carreira: <strong style="color:var(--text)">${formatUSD(p.peakValue)}</strong></div>` : ""}
-      <div style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap;font-size:0.85rem;color:var(--text-muted)">
-        <span>Salário: <strong style="color:var(--text)">${p.salary != null ? formatUSD(p.salary, true) + "/temp" : "—"}</strong></span>
-        <span>Cláusula: <strong style="color:var(--text)">${p.releaseClause != null ? formatUSD(p.releaseClause, true) : "—"}</strong></span>
-      </div>
     </div>
     <div id="marketAnalysisBox" class="section" style="display:none">
       <h2 class="section-h">Análise de Mercado</h2>
@@ -698,7 +695,7 @@ function openPlayerProfile(key) {
       ${MarketUI.historyMarkup(p)}
     </div>
 
-    <div class="section">
+    <div class="section agent-medals">
       <h2 class="section-h">Hall da Glória</h2>
       <div class="titles-grid">
         <div class="title-card nacional ${(p.titles?.nacional||0) ? "has" : ""}">
@@ -726,7 +723,7 @@ function openPlayerProfile(key) {
 
     ${window.ProfileViews?.achievements(p) || ""}
     ${window.StaffViews?.agent(p) || ""}
-    <div class="section">
+    <div class="section agent-performance">
       <h2 class="section-h">Performance ${p.statsRound ? `(${escapeHTML(p.statsRound)})` : ""}</h2>
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-label">Rank</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(p.rank || "—")}</div></div>
@@ -762,14 +759,14 @@ function openPlayerProfile(key) {
       </details>
     </div>
 
-    <details class="section market-fold" data-fold="extra">
-      <summary>Informações e contrato</summary>
+    <details class="section market-fold" data-fold="extra" open>
+      <summary>Ficha do agente</summary>
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-label">Equipe Atual</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(p.club)}</div></div>
         <div class="kpi"><div class="kpi-label">Nacionalidade</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(p.nationality)}</div></div>
         <div class="kpi"><div class="kpi-label">Idade</div><div class="kpi-value" style="font-size:1.1rem">${p.age || "—"}</div></div>
         <div class="kpi"><div class="kpi-label">Contrato</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(window.ProfileData ? ProfileData.contractLabel(p) : p.contractUntil)}</div></div>
-        <div class="kpi"><div class="kpi-label">Salário</div><div class="kpi-value" style="font-size:1rem">${p.salary != null ? formatUSD(p.salary, true) : "—"}</div></div>
+        <div class="kpi"><div class="kpi-label">Salário por temporada</div><div class="kpi-value" style="font-size:1rem">${p.salary != null ? formatUSD(p.salary, true) : "—"}</div></div>
         <div class="kpi"><div class="kpi-label">Cláusula</div><div class="kpi-value" style="font-size:1rem">${p.releaseClause != null ? formatUSD(p.releaseClause, true) : "—"}</div></div>
       </div>
     </details>
@@ -780,8 +777,7 @@ function openPlayerProfile(key) {
   MarketPages.list(content.querySelector(".agent-glory .glory-timeline"),"awards:"+p.key,6);
   MarketPages.list(content.querySelector(".career-events ul"),"events:"+p.key,8);
 
-  // Render chart
-  requestAnimationFrame(() => MarketUI.renderHistory());
+  ProfileLayout.player(content);
 }
 
 function copyPlayerLink(key) {
@@ -966,6 +962,7 @@ function openClubProfile(clubName) {
       </div>
     </div>
   `;
+  ProfileLayout.club(content);
   MarketPages.list(content.querySelector(".club-glory-grid"),"medals:"+clubName,9);
   MarketPages.list(content.querySelector(".legacy-former .legacy-person-grid"),"former:"+clubName,12);
   MarketPages.list(content.querySelector(".legacy-timeline"),"campaigns:"+clubName,8);
@@ -992,7 +989,7 @@ document.addEventListener("DOMContentLoaded", () => {
 document.addEventListener("theme:changed", () => {
   const player = window.AppState.ui.selectedPlayer;
   if (window.AppState.ui.currentView === "player-profile" && player) {
-    MarketUI.renderHistory();
+    if (!document.getElementById("agent-panel-values")?.hidden) MarketUI.renderHistory();
   }
 });
 
