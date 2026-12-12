@@ -15,11 +15,79 @@
     ];
     return `<section class="contract-summary section"><div><span class="eyebrow">VÍNCULO CONTRATUAL</span><h2 class="section-h">${e(ProfileData.contractLabel(p))}</h2></div><dl>${fields.map(([label,value]) => `<div><dt>${e(label)}</dt><dd>${e(value)}</dd></div>`).join("")}</dl>${p.bio || p.description || p.notes ? `<div class="profile-notes">${[p.bio, p.description, p.notes].filter(Boolean).map(note => `<p>${e(note)}</p>`).join("")}</div>` : ""}</section>`;
   }
+  // Reconstitui eventos já salvos, sem copiar dados privados da auditoria ou
+  // converter a data de edição no calendário fictício do RPG.
+  function careerEvents(player) {
+    const raw = AppState.market.players[player.key] || {};
+    const events = [];
+    const push = (label, team, period = "", former = false) => {
+      if (team) events.push({label, team, period, former});
+    };
+    let team = raw.team;
+    const logs = Object.entries(raw.changeLog || {}).filter(([,log]) => log?.changes?.status || log?.changes?.team);
+    // O Firebase gera chaves cronológicas para os dois registros. Uma transferência
+    // oficial pode mudar o clube sem gerar uma edição de perfil.
+    const moves = Object.entries(AppState.market.transfers || {}).filter(([,t])=>
+      t?.status==="oficial" && (t.playerId ? t.playerId===player.id : t.playerKey===player.key) && t.from && t.to);
+    const ordered = moves.length && [...logs,...moves].every(([id])=>/^[-_a-zA-Z0-9]{20}$/.test(id));
+    if (ordered) {
+      for (const [id,t] of moves) logs.push([id,{changes:{team:{before:t.from,after:t.to}}}]);
+      logs.sort(([a],[b])=>a===b?0:a<b?1:-1);
+    } else {
+      logs.sort(([,a],[,b])=>Number(b.at || 0)-Number(a.at || 0));
+      if (moves.length) team = null;
+    }
+    for (const [, {changes}] of logs) {
+      const status = changes.status;
+      const before = changes.team ? changes.team.before : team;
+      if (status && status.before !== status.after) {
+        if (status.after === "aposentado") push("Aposentadoria", before, "", true);
+        else if (status.before === "aposentado" && ["ativo","emprestado"].includes(status.after)) push("Retorno à atividade", team);
+        else if (status.after === "livre" && status.before) push("Fim do vínculo", before, "", true);
+        else if (status.after === "emprestado") push("Empréstimo", team);
+      }
+      team = before;
+    }
+    events.reverse();
+    const past = new Set();
+    for (const [,t] of moves.sort(([,a],[,b])=>String(a.date || "").localeCompare(String(b.date || "")))) {
+      const period = [t.season,t.date].filter(Boolean).join(" · ");
+      if (t.type==="emprestimo") push("Empréstimo",t.to,period);
+      else if (t.date && past.has(t.to) && t.to!=="Livre") push("Retorno ao clube",t.to,period);
+      if (t.date) past.add(t.from);
+    }
+    if (raw.leagueExit?.from && (!raw.leagueExit.playerId || raw.leagueExit.playerId === player.id)) {
+      const exit = raw.leagueExit;
+      if (!events.some(item=>item.former && item.team===exit.from && item.label==="Fim do vínculo"))
+        push(exit.destination ? "Saída para " + exit.destination : "Saída da liga", exit.from, "", true);
+    }
+    if (player.status === "aposentado" && !events.some(item=>item.label==="Aposentadoria" && item.team===raw.team))
+      push("Aposentadoria", raw.team, "", true);
+    const staff = window.StaffData?.forPlayer(player);
+    if (staff) {
+      for (const row of Object.values(staff.careerHistory || {})) {
+        if (row?.teamName) push(row.binding || "Comissão técnica", row.teamName,
+          [row.fromCycle || row.fromDate,row.toCycle || row.toDate].filter(Boolean).join(" → "));
+      }
+      if (staff.status === "active") {
+        push(staff.role || "Comissão técnica",staff.teamName,[staff.startCycle || staff.startDate,"Atual"].filter(Boolean).join(" → "));
+        if (staff.competitive === false && player.status !== "aposentado" && raw.team && !player.freeAgent)
+          push("Passou à comissão técnica",raw.team,"",true);
+      }
+    }
+    return events;
+  }
+  function careerSummary(player) {
+    const events = careerEvents(player);
+    if (!events.length) return "";
+    return `<details class="career-events"><summary>Marcos da carreira (${events.length})</summary><ul>${events.map(item=>
+      `<li><strong>${e(item.label)}</strong> · ${e(item.team)}${item.period ? " · "+e(item.period) : ""}</li>`).join("")}</ul></details>`;
+  }
   function career(p, automatic) {
     const rows = ProfileData.careerRows(p, automatic);
     const binding = row => String(row.binding || '').trim() || String(row.type || '').trim();
     const showBinding = rows.some(row => binding(row) && !/^(não informado|—|-)$/i.test(binding(row)));
-    return `<p class="affiliation-now">Equipe atual: ${clubName(p.club, p.status === "fora-liga" ? "external" : p.freeAgent ? "free" : "league")} ${window.isMarketAdmin?.() ? `<button type="button" class="btn-gray btn-sm" data-edit-club-start="${e(p.key)}">Ajustar início na equipe</button>` : ""}</p><div class="table-wrap"><table class="career-table"><thead><tr><th>Equipe</th><th>Período informado</th>${showBinding ? "<th>Vínculo</th>" : ""}<th>Observações</th><th>Taxa oficial</th></tr></thead><tbody>${rows.map(row => `<tr><td>${clubName(row.teamName || row.club, row.teamKind)}</td><td>${e(row.from)} → ${e(row.to)}${row.fromCycle && row.fromDate || row.toCycle && row.toDate ? `<small>${e(row.fromDate || "Não informado")} → ${e(row.toDate || "Não informado")}</small>` : ""}</td>${showBinding ? `<td>${e(binding(row) || "—")}</td>` : ""}<td>${e(row.notes || "—")}</td><td>${row.fee != null && row.origins.includes("official") ? formatUSD(row.fee, true) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+    return `${careerSummary(p)}<p class="affiliation-now">Equipe atual: ${clubName(p.club, p.status === "fora-liga" ? "external" : p.freeAgent ? "free" : "league")} ${window.isMarketAdmin?.() ? `<button type="button" class="btn-gray btn-sm" data-edit-club-start="${e(p.key)}">Ajustar início na equipe</button>` : ""}</p><div class="table-wrap"><table class="career-table"><thead><tr><th>Equipe</th><th>Período informado</th>${showBinding ? "<th>Vínculo</th>" : ""}<th>Observações</th><th>Taxa oficial</th></tr></thead><tbody>${rows.map(row => `<tr><td>${clubName(row.teamName || row.club, row.teamKind)}</td><td>${e(row.from)} → ${e(row.to)}${row.fromCycle && row.fromDate || row.toCycle && row.toDate ? `<small>${e(row.fromDate || "Não informado")} → ${e(row.toDate || "Não informado")}</small>` : ""}</td>${showBinding ? `<td>${e(binding(row) || "—")}</td>` : ""}<td>${e(row.notes || "—")}</td><td>${row.fee != null && row.origins.includes("official") ? formatUSD(row.fee, true) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
   }
   document.addEventListener("click", event => {
     const button = event.target.closest("[data-edit-club-start]");
@@ -71,5 +139,5 @@
     if(el.open)expandedClubAchievements.add(el.dataset.clubAchievements);
     else expandedClubAchievements.delete(el.dataset.clubAchievements);
   },true);
-  window.ProfileViews = { contract, career, clubName, achievements, clubAchievements, achievementCards };
+  window.ProfileViews = { contract, career, careerEvents, clubName, achievements, clubAchievements, achievementCards };
 })();

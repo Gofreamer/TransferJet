@@ -98,7 +98,8 @@
     });
     // A aposentadoria mantém a equipe no Market, mas não gera transferência.
     for (const player of players) {
-      if (player.status !== "aposentado" || AppState.market.players?.[player.key]?.team !== name) continue;
+      const exit = ProfileViews.careerEvents(player).reverse().find(event => event.former && event.team === name);
+      if (!exit || (player.club === name && isCompetitivePlayer(player))) continue;
       const stays = Object.values(player.careerHistory || {}).filter(row =>
         row?.teamKind === "league" && row.teamName === name &&
         (!row.playerId || row.playerId === player.id || row.playerId === "legacy:" + player.key));
@@ -109,10 +110,11 @@
         if (resolvePerson(row,players) !== player) return false;
         if (row.toDate && stay.toDate) return row.toDate === stay.toDate;
         if (row.toCycle && toCycle) return Market.normalize(row.toCycle) === Market.normalize(toCycle);
-        return !row.automatic;
+        // Sem datas suficientes, uma saída oficial já representa este ex-integrante.
+        return true;
       });
       if (!exists) members.push({name:player.name, playerId:player.id, fromCycle:stay.fromCycle,
-        fromDate:stay.fromDate, toCycle, toDate:stay.toDate, binding:"Aposentadoria", automatic:true});
+        fromDate:stay.fromDate, toCycle, toDate:stay.toDate, binding:exit.label, automatic:true});
     }
     if (!members.length) return "";
     return `<section class="legacy-panel legacy-wide legacy-former"><div class="legacy-section-title"><span class="eyebrow">PARTE DO NOSSO CAMINHO</span><h2>Ex-integrantes</h2></div><div class="legacy-person-grid">${members.map(row=>{
@@ -134,7 +136,9 @@
     if (name===undefined) return;
     const order=event.target.value==="desc" ? "desc" : "asc";
     orders.set(name,order);
-    event.target.closest('.legacy-campaigns').querySelector('.legacy-timeline').innerHTML=campaignCards(ProfileData.clubProfile(name),order);
+    const timeline=event.target.closest('.legacy-campaigns').querySelector('.legacy-timeline');
+    timeline.innerHTML=campaignCards(ProfileData.clubProfile(name),order);
+    MarketPages.list(timeline,"campaigns:"+name,8);
   });
   window.ClubLegacy={crestZoom,crestOffset,header,body,medal,personEntries,resolvePerson,sortedCampaigns};
   ProfileViews.club=body;

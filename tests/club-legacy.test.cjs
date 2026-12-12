@@ -81,3 +81,49 @@ test('aposentadoria mantém o histórico no último clube sem alterar elenco nem
   person.status='ativo';
   assert.doesNotMatch(c.ClubLegacy.body('Other'),/Aposentadoria/);
 });
+
+test('carreira acompanha aposentadoria, retorno, empréstimo e comissão sem revelar auditoria',()=>{
+  const c=setup({});
+  const raw=c.AppState.market.players['KOF 12_Jenny'];
+  Object.assign(raw,{team:'Other',status:'emprestado',changeLog:{
+    third:{at:3,changes:{team:{before:'KOF 12',after:'Other'},status:{before:'ativo',after:'emprestado'}}},
+    first:{at:1,actor:'privado',changes:{status:{before:'ativo',after:'aposentado'}}},
+    second:{at:2,changes:{status:{before:'aposentado',after:'ativo'}}}
+  }});
+  c.StaffData={forPlayer:()=>({role:'Coach',teamName:'Other',status:'active',startCycle:'T4'}),isCombatant:()=>true};
+  const before=JSON.stringify(c.AppState);
+  const events=c.ProfileViews.careerEvents(c.getAllPlayersFlat().find(p=>p.id==='jenny-1'));
+  assert.deepEqual(Array.from(events,item=>item.label),['Aposentadoria','Retorno à atividade','Empréstimo','Coach']);
+  assert.equal(events[0].team,'KOF 12');
+  assert.equal(events[2].team,'Other');
+  assert.doesNotMatch(JSON.stringify(events),/privado/);
+  assert.equal(JSON.stringify(c.AppState),before);
+});
+test('integridade aponta possíveis conflitos sem alterar dados nem corrigir homônimos',()=>{
+  const c=setup({});
+  load(c,'js/features/admin/market-check.js');
+  const {market,jet}=c.AppState;
+  Object.assign(market.players['KOF 12_Jenny'],{stats:{P:1,V:2},achievements:{a:{type:'nacional'}},careerHistory:{b:{teamName:'Other'}}});
+  market.settings.staff={a:{kind:'linked',playerKey:'ausente'}};
+  market.transfers={t:{status:'oficial',from:'Other',to:'Other'}};
+  const before=JSON.stringify(c.AppState);
+  const players=c.getAllPlayersFlat();
+  const issues=c.MarketCheck.inspect([...players,players[0]],market,jet.rosters);
+  for(const group of ['Identidade','Carreira','Comissão','Transferências','Conquistas','Desempenho'])
+    assert.ok(issues.some(issue=>issue.group===group),group);
+  assert.equal(JSON.stringify(c.AppState),before);
+});
+
+test('transferência posterior não muda o clube da aposentadoria anterior',()=>{
+  const c=setup({});
+  const player=c.AppState.market.players['KOF 12_Jenny'];
+  Object.assign(player,{team:'Other',status:'ativo',changeLog:{
+    '-0000000000000000001':{changes:{status:{before:'ativo',after:'aposentado'}}},
+    '-0000000000000000002':{changes:{status:{before:'aposentado',after:'ativo'}}}
+  }});
+  c.AppState.market.transfers={'-0000000000000000003':{playerId:player.id,status:'oficial',from:'KOF 12',to:'Other',date:'2227-08-01',type:'emprestimo'}};
+  const events=c.ProfileViews.careerEvents(c.getAllPlayersFlat().find(p=>p.id===player.id));
+  assert.deepEqual(Array.from(events,e=>e.team),['KOF 12','KOF 12','Other']);
+  assert.equal(events[2].label,'Empréstimo');
+  assert.equal(c.ClubLegacy.body('KOF 12').match(/legacy-former-person/g).length,1);
+});

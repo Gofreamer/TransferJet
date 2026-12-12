@@ -178,6 +178,10 @@
     try {
       ProfileData.requireAdmin();
       if (!Object.hasOwn(AppState.jet.rosters || {},name)) throw Error("Equipe não cadastrada na Jet League.");
+      if (window.loadMarketAdminData && !AppState.ui.clubProfilesLoaded) {
+        window.loadMarketAdminData();
+        throw Error("Aguarde o carregamento das equipes e tente novamente.");
+      }
       const raw=ProfileData.clubProfile(name);
       if (!setup("Editar equipe · " + name,"club",name,raw,{name})) return;
       document.getElementById("peForm").innerHTML=`<nav class="pe-tabs" role="tablist" aria-label="Categorias da equipe">${[["institution","Identidade"],["achievements","Competições"],["memory","Memória da equipe"]].map(([id,label])=>`<button type="button" role="tab" data-tab="${id}">${label}</button>`).join("")}</nav>

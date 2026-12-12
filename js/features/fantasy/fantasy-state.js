@@ -20,13 +20,13 @@ window.FANTASY.DEFAULTS = {
 window.FANTASY.STRATEGIES = {
   analyst: { label: "Analista", desc: "Prioriza WR e volume" },
   underdog: { label: "Caçador de Zebras", desc: "Aposta em azarões" },
-  conservative: { label: "Conservador", desc: "Favoritos e consistência" },
+  conservative: { label: "Conservador", desc: "Prioriza agentes consistentes e mantém titulares em boa fase" },
   value: { label: "Caçador de Barganhas", desc: "Custo-benefício" },
   superfan: { label: "Superfã", desc: "Preferência por uma equipe" },
   aggressive: { label: "Agressivo", desc: "Teto máximo de pontos" },
   stars: { label: "Estrelas", desc: "Maiores valores de mercado" },
   balanced: { label: "Equilibrado", desc: "Mix valor e forma" },
-  form: { label: "Forma", desc: "Melhor win rate recente" },
+  form: { label: "Forma", desc: "Média de pontos nas últimas três rodadas, com desempate por vitórias" },
   chaos: { label: "Caos", desc: "Escolhas ousadas e baratas" }
 };
 

@@ -14,6 +14,8 @@ function initAuth() {
     auth.onAuthStateChanged(user => {
       currentUser = user;
       isLogged = !!user;
+      if (isLogged) window.loadMarketAdminData?.();
+      else window.releaseMarketAdminData?.();
       updateAdminButton();
       if (!isLogged && document.getElementById("adminPanel")?.classList.contains("open")) { window.AdminControl?.closed(); renderAdminLogin(); }
       window.AppRouter?.requestRefresh("auth");
@@ -106,9 +108,11 @@ function logoutAdmin() {
 function renderAdminPanel(tab = "home") {
   if (!window.isMarketAdmin()) return renderAdminLogin();
   if (window.AdminControl && !AdminControl.beforeNavigate()) return;
+  window.loadMarketAdminData?.();
   const box = document.getElementById("adminBox");
   box.dataset.tab = tab;
   box.innerHTML = AdminControl.shell(tab);
+  if (tab === "check") MarketCheck.render();
   if (tab === "home") AdminControl.home();
   if (["agents", "clubs", "history"].includes(tab)) AdminControl.directory(tab);
   if (tab === "staff") AdminControl.staffDirectory();

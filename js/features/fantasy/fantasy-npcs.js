@@ -21,7 +21,30 @@ window.FANTASY.NPC_SEED = [
   { id: "npc_chaos", displayName: "Jax Wild", teamName: "Chaos Theory", strategy: "chaos", avatar: "🎲" }
 ];
 
-function rankPlayersForStrategy(strategy, superfanTeam) {
+// Pontuação sem multiplicador de capitão. Cada atleta conta uma vez por rodada.
+function recentNpcForm() {
+  const {rounds={},scores={}} = AppState.fantasy;
+  const settings = fantasySettings();
+  const number = Number(rounds[settings.currentRoundId]?.rodadaNumber);
+  const history = Object.entries(rounds).filter(([id,r])=>r?.status==="PROCESSED" &&
+    r.seasonId===settings.seasonId && id!==settings.currentRoundId && Number(r.rodadaNumber)<number)
+    .sort((a,b)=>b[1].rodadaNumber-a[1].rodadaNumber).slice(0,3);
+  const form = new Map();
+  for (const [id] of history) {
+    const seen = new Set();
+    for (const score of Object.values(scores[id] || {})) {
+      for (const row of score?.breakdown || []) {
+        if (!row?.played || !row.playerKey || row.role==="bench" || !Number.isFinite(row.base) || seen.has(row.playerKey)) continue;
+        seen.add(row.playerKey);
+        if (!form.has(row.playerKey)) form.set(row.playerKey,[]);
+        form.get(row.playerKey).push(row.base);
+      }
+    }
+  }
+  return form;
+}
+
+function rankPlayersForStrategy(strategy, superfanTeam, participantId) {
   let list = Object.values(fantasyPlayerMap())
     .filter(p => p.marketValue > 0 && p.club && p.club !== "Livre");
 
@@ -29,6 +52,12 @@ function rankPlayersForStrategy(strategy, superfanTeam) {
   const vol = p => p.stats?.P || 0;
   const val = p => p.marketValue || 0;
 
+  const form = recentNpcForm();
+  const recent = p => form.get(p.key) || [];
+  const mean = p => recent(p).reduce((a,b)=>a+b,0)/Math.max(1,recent(p).length);
+  const ceiling = p => Math.max(0,...recent(p)) + wr(p)*4 + Math.log2(1+vol(p));
+  const previous = AppState.fantasy.participants?.[participantId]?.squad?.starters || [];
+  const continuity = p => previous.includes(p.key) && mean(p)>0 ? 0.10 : 0;
   switch (strategy) {
     case "analyst":
       list.sort((a, b) => (wr(b) * Math.log10(vol(b) + 2)) - (wr(a) * Math.log10(vol(a) + 2)) || val(b) - val(a));
@@ -37,7 +66,7 @@ function rankPlayersForStrategy(strategy, superfanTeam) {
       list.sort((a, b) => val(a) - val(b) || wr(b) - wr(a));
       break;
     case "conservative":
-      list.sort((a, b) => (vol(b) >= 3 ? wr(b) : 0) - (vol(a) >= 3 ? wr(a) : 0) || val(b) - val(a));
+      list.sort((a, b) => (vol(b) >= 3 ? wr(b) + continuity(b) : 0) - (vol(a) >= 3 ? wr(a) + continuity(a) : 0) || val(b) - val(a));
       break;
     case "value":
       list.sort((a, b) => {
@@ -54,11 +83,13 @@ function rankPlayersForStrategy(strategy, superfanTeam) {
       });
       break;
     case "aggressive":
+      list.sort((a,b)=>ceiling(b)-ceiling(a) || wr(b)-wr(a) || val(b)-val(a));
+      break;
     case "stars":
       list.sort((a, b) => val(b) - val(a));
       break;
     case "form":
-      list.sort((a, b) => wr(b) - wr(a) || vol(b) - vol(a));
+      list.sort((a, b) => mean(b) - mean(a) || wr(b) - wr(a) || vol(b) - vol(a));
       break;
     case "chaos":
       list = list.filter(p => val(p) < 2000000).sort((a, b) => fantasyNpcSeed(a.key) - fantasyNpcSeed(b.key) || a.key.localeCompare(b.key));
@@ -144,10 +175,10 @@ function auditNpcSquad(squad, budgetCap) {
 }
 
 /** Monta SEMPRE 5 titulares + 1 reserva quando existir combinação possível dentro do orçamento. */
-function buildNpcSquad(strategy, superfanTeam, budget) {
+function buildNpcSquad(strategy, superfanTeam, budget, participantId) {
   const settings = fantasySettings();
   const maxPerTeam = Number(settings.maxPerTeam || 2);
-  const ranked = rankPlayersForStrategy(strategy, superfanTeam);
+  const ranked = rankPlayersForStrategy(strategy, superfanTeam, participantId);
   const budgetCap = Number(budget ?? settings.budgetInitial ?? 5000000);
   const selected = [];
   const teamCount = {};
@@ -383,7 +414,7 @@ async function buildNpcSquadSmart(seed, budget, context) {
   const budgetCap = Number(budget ?? fantasySettings().budgetInitial ?? 5000000);
   const aiBuilt = await generateNpcSquadWithAI(seed, context, budgetCap);
   if (aiBuilt) return { ...aiBuilt, source: "gemini" };
-  const fallback = buildNpcSquad(seed.strategy, seed.superfanTeam, budgetCap);
+  const fallback = buildNpcSquad(seed.strategy, seed.superfanTeam, budgetCap, seed.id);
   return { ...fallback, comment: null, source: "deterministic" };
 }
 

@@ -19,7 +19,8 @@ test('start repetido não duplica listeners; stop remove todos', () => {
   const { c, subscriptions, off } = setup();
   c.startJetListeners(); c.startMarketListeners();
   const count = subscriptions.length;
-  assert.equal(count, 10);
+  assert.equal(count, 15);
+  assert.ok(!subscriptions.some(s=>s.path==='settings' || /clubProfiles|staffArchive|syncedMatches/.test(s.path)));
   assert.equal(subscriptions.some(s => s.path === 'liga/matches'), false);
   c.startJetListeners(); c.startMarketListeners();
   assert.equal(subscriptions.length, count);
@@ -50,7 +51,7 @@ test('desconexão e acesso negado ficam explícitos; retry reinscreve somente o 
   subscriptions.find(s => s.path === 'rumors').callback({ val: () => null });
   assert.equal(c.AppState.ui.marketError, 'permission_denied');
   c.startMarketListeners();
-  assert.equal(subscriptions.length, 6);
+  assert.equal(subscriptions.length, 11);
   subscriptions.at(-1).callback({ val: () => ({}) });
   assert.equal(c.AppState.ui.marketError, null);
   connection.callback({ val: () => false });
@@ -61,14 +62,14 @@ test('Fantasy carrega sob demanda, não duplica e participa do desligamento glob
   const { c, subscriptions, off } = setup();
   load(c, 'js/features/fantasy/fantasy-state.js', 'js/features/fantasy/fantasy-data.js');
   c.startJetListeners(); c.startMarketListeners();
-  assert.equal(subscriptions.length, 10);
-  c.startFantasyListeners(); c.startFantasyListeners();
   assert.equal(subscriptions.length, 15);
+  c.startFantasyListeners(); c.startFantasyListeners();
+  assert.equal(subscriptions.length, 20);
   c.stopDataListeners();
-  assert.equal(off(), 15);
+  assert.equal(off(), 20);
   assert.equal(c.ensureFantasyState().ui.listenersStarted, false);
   c.startFantasyListeners();
-  assert.equal(subscriptions.length, 20);
+  assert.equal(subscriptions.length, 25);
 });
 
 test('Fantasy recupera somente a leitura cancelada e não esconde erros de outra coleção', () => {

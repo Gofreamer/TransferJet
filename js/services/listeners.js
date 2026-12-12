@@ -62,20 +62,65 @@
   window.startMarketListeners = function () {
     const state = window.AppState;
     connection("market", window.marketDb);
-    for (const field of ["players", "transfers", "rumors", "settings"]) {
+    const defaults = { currency:"USD", currencySymbol:"US$", transferWindowOpen:false,
+      jetLeagueUrl:"https://teste-jet.pages.dev", statsRound:null, staff:{} };
+    for (const field of ["players", "transfers", "rumors"]) {
       listen("market", window.marketDb, field, value => {
-        state.market[field] = field === "settings"
-          ? { currency: "USD", currencySymbol: "US$", transferWindowOpen: false, jetLeagueUrl: "https://teste-jet.pages.dev", ...(value || {}) }
-          : value || {};
+        state.market[field] = value || {};
         if (field === "players") state.ui.marketLoaded = true;
-        document.dispatchEvent(new CustomEvent("market:updated"));
+        if (field === "transfers") state.ui.transfersLoaded = true;
+        updated();
       });
+    }
+    for (const [field, fallback] of Object.entries(defaults)) {
+      listen("market", window.marketDb, "settings/" + field, value => {
+        state.market.settings[field] = value ?? fallback;
+        if (field === "staff") state.ui.staffLoaded = true;
+        updated();
+      });
+    }
+    if (window.isMarketAdmin?.()) window.loadMarketAdminData();
+    else if (state.ui.clubError) { stopGroup("club"); window.watchMarketClub(state.ui.selectedClub); }
+  };
+
+  function updated() { document.dispatchEvent(new CustomEvent("market:updated")); }
+  // Visitantes recebem apenas o perfil do clube aberto. O editor e a auditoria
+  // administrativos precisam da coleção completa.
+  window.watchMarketClub = function(name) {
+    if (!window.marketDb || !name || window.isMarketAdmin?.() || !Object.hasOwn(AppState.jet.rosters || {},name)) return;
+    const key = ProfileData.clubKey(name);
+    const path = "settings/clubProfiles/" + key;
+    if (subscriptions.has("club:" + path) || errors.has("club:" + path)) return;
+    stopGroup("club");
+    listen("club", window.marketDb, path, value => {
+      (AppState.market.settings.clubProfiles ||= {})[key] = value || {};
+      updated();
+    }, updated);
+  };
+  window.loadMarketAdminData = function() {
+    if (!window.marketDb || !window.isMarketAdmin?.()) return;
+    stopGroup("club");
+    for (const field of ["clubProfiles","staffArchive","syncedMatches"]) {
+      listen("adminData", window.marketDb, "settings/" + field, value => {
+        AppState.market.settings[field] = value || {};
+        AppState.ui[field+"Loaded"] = true;
+        updated();
+      }, () => { AppState.ui[field+"Loaded"] = false; updated(); });
+    }
+  };
+  window.releaseMarketAdminData = function() {
+    stopGroup("adminData");
+    for (const field of ["clubProfiles","staffArchive","syncedMatches"]) {
+      delete AppState.market.settings[field];
+      AppState.ui[field+"Loaded"] = false;
     }
   };
 
   window.stopDataListeners = function () {
     subscriptions.forEach(({ ref, callback }) => ref.off("value", callback));
     subscriptions.clear();
+    window.releaseMarketAdminData();
+    window.AppState.ui.staffLoaded = false;
     errors.clear();
     window.AppState.ui.jetError = null;
     window.AppState.ui.marketError = null;

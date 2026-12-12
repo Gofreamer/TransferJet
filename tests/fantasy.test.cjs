@@ -184,3 +184,39 @@ test('modos por série e melhor série mantêm vitória, derrota, zebra e ausên
   assert.equal(c.scoreAgentInRound('p2', matches, { ...opts, scoreMode: 'perRoundOnce' }).points, -3);
   assert.equal(c.scoreAgentInRound('p4', matches, opts).points, -4);
 });
+
+test('personalidades distinguem preço, pico e média sem repetir atletas ou multiplicar capitão',()=>{
+  const {c,players}=setup(), f=c.AppState.fantasy;
+  players[0].marketValue=3000000;
+  f.settings.currentRoundId='r5';
+  const row=(index,base)=>({playerKey:'p'+index,played:true,base,points:base*2,role:'captain'});
+  for(let i=1;i<=5;i++){
+    f.rounds['r'+i]={seasonId:'T2',rodadaNumber:i,status:i===5?'OPEN':'PROCESSED'};
+    f.scores['r'+i]={a:{breakdown:[row(1,i===4?15:1),row(2,8),row(3,i===1?99:0)]},b:{breakdown:[row(1,99)]}};
+  }
+  f.rounds.extra={seasonId:'T1',rodadaNumber:4,status:'PROCESSED'};
+  f.scores.extra={a:{breakdown:[row(4,999)]}};
+  const before=JSON.stringify(f);
+  assert.deepEqual(Array.from(c.recentNpcForm().get('p1')),[15,1,1]);
+  for(const [strategy,key] of [['stars','p0'],['aggressive','p1'],['form','p2']]){
+    const squad=c.buildNpcSquad(strategy,null,5000000);
+    assert.equal(squad.valid,true);
+    assert.equal(squad.squad.captainKey,key);
+  }
+  assert.equal(JSON.stringify(f),before);
+});
+test('conservador mantém titular em boa fase, sem furar limites ou convocar suspenso',()=>{
+  const {c,players}=setup(), f=c.AppState.fantasy;
+  for(const p of players)p.stats={P:5,winRate:0.6};
+  f.settings.currentRoundId='r2';
+  f.rounds={r1:{seasonId:'T2',rodadaNumber:1,status:'PROCESSED'},r2:{rodadaNumber:2}};
+  f.scores={r1:{a:{breakdown:[{playerKey:'p7',played:true,base:7}]}}};
+  f.participants.npc={squad:{starters:['p7']}};
+  assert.equal(c.rankPlayersForStrategy('conservative',null,'npc')[0].key,'p7');
+  players[7].status='suspenso';
+  for(const seed of c.FANTASY.NPC_SEED){
+    const built=c.buildNpcSquad(seed.strategy,seed.superfanTeam,5000000,'npc');
+    assert.ok(built.valid && built.budgetRemaining>=0);
+    assert.ok(![...built.squad.starters,built.squad.bench].includes('p7'));
+  }
+});

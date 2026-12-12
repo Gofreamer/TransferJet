@@ -591,7 +591,10 @@ function renderFantasyRounds(container) {
   const f = ensureFantasyState();
   const rounds = Object.entries(f.rounds || {}).map(([id, round]) => ({ ...round, id })).sort((a,b) => (b.rodadaNumber||0)-(a.rodadaNumber||0));
   const myId = f.session?.participantId;
-  container.innerHTML = `<div class="fx-section"><h2>Rodadas</h2><div class="fx-rounds">${rounds.map(r => {
+  container.innerHTML = `<div class="fx-section"><h2>Rodadas</h2><div class="fx-rounds"></div></div>`;
+  const grid=container.querySelector(".fx-rounds");
+  MarketPages.draw(grid,"rounds:"+myId,rounds,12,page=>{
+    grid.innerHTML=page.map(r => {
     const sc = myId && f.scores?.[r.id]?.[myId];
     const official = myId && r.snapshot?.participants?.[myId];
     return `<article class="fx-round-card">
@@ -600,10 +603,12 @@ function renderFantasyRounds(container) {
       ${r.snapshot ? `<p class="fx-hint">Escalações oficiais salvas: ${fxEscapeHTML(r.snapshot.capturedAt)}</p>` : `<p class="fx-hint">${r.status === "PROCESSED" ? "Histórico legado preservado, sem cópia oficial." : "Aguardando fechamento e cópia oficial."}</p>`}
       <div class="fx-round-pts">${sc ? Number(sc.total) + " pts" : "—"}</div>
       ${official?.valid === false || sc?.valid === false ? `<div class="fx-errors">Escalação inválida: ${(sc?.errors || official?.errors || []).map(fxEscapeHTML).join(" · ")}</div>` : ""}
-      ${sc?.breakdown?.length ? `<details><summary>Ver pontuação por agente</summary><ul class="fx-score-details">${sc.breakdown.map(b => `<li><strong>${fxEscapeHTML(b.name || b.playerKey)}</strong> · ${fxEscapeHTML(b.club || "")} · ${fxEscapeHTML(b.role)} · <strong>${Number(b.points)} pts</strong><ul>${(b.events || []).map(event => `<li>${fxEscapeHTML(event)}</li>`).join("")}</ul></li>`).join("")}</ul></details>` : ""}
+      ${sc?.breakdown?.length ? `<details data-fold="${fxEscapeHTML(r.id)}"><summary>Ver pontuação por agente</summary><ul class="fx-score-details">${sc.breakdown.map(b => `<li><strong>${fxEscapeHTML(b.name || b.playerKey)}</strong> · ${fxEscapeHTML(b.club || "")} · ${fxEscapeHTML(b.role)} · <strong>${Number(b.points)} pts</strong><ul>${(b.events || []).map(event => `<li>${fxEscapeHTML(event)}</li>`).join("")}</ul></li>`).join("")}</ul></details>` : ""}
       ${r.analysisCache?.text ? `<section class="fx-analysis"><h3>Análise da rodada</h3><p>${fxEscapeHTML(r.analysisCache.text)}</p><small>${r.analysisCache.source === "reviewed" ? "Revisada pelo administrador" : "Análise legada"}</small></section>` : ""}
     </article>`;
-  }).join("") || "<p class='fx-hint'>Nenhuma rodada ainda.</p>"}</div></div>`;
+    }).join("") || "<p class='fx-hint'>Nenhuma rodada ainda.</p>";
+    MarketPages.remember(grid,"fx:"+myId);
+  });
 }
 
 window.enterFantasyMode = enterFantasyMode;

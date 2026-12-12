@@ -5,6 +5,17 @@
   function updateOptions() {
     const form = locate("syncLookup");
     if (!form) return;
+    const waiting = window.loadMarketAdminData && !AppState.ui.syncedMatchesLoaded;
+    form.querySelectorAll('button').forEach(button => {
+      if (waiting && !button.disabled) { button.dataset.waitMarkers = "1"; button.disabled = true; }
+      else if (!waiting && button.dataset.waitMarkers) { delete button.dataset.waitMarkers; button.disabled = false; }
+    });
+    if (waiting) {
+      locate("syncStatus").textContent = AppState.ui.adminDataError ? "Falha ao carregar o arquivo. Reabra o painel." : "Conferindo partidas já sincronizadas…";
+      form.dataset.loadingArchive = "1";
+      return;
+    }
+    if (form.dataset.loadingArchive) { delete form.dataset.loadingArchive; locate("syncStatus").textContent = ""; }
     const seasonInput = locate("syncSeason");
     const current = AppState.jet.currentSeason;
     if (!seasonInput.dataset.edited) seasonInput.value = current || "";

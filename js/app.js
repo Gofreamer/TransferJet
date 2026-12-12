@@ -362,6 +362,7 @@ function renderTransfers() {
   transfers.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   const listEl = document.getElementById("transfersList");
+  listEl.replaceChildren();
   if (!transfers.length) {
     listEl.innerHTML = `<p class="empty-state">Nenhuma transferência encontrada.</p>`;
     return;
@@ -379,8 +380,8 @@ function renderTransfers() {
               <td>${escapeHTML(t.from)}</td>
               <td><strong>${escapeHTML(t.to)}</strong></td>
               <td style="color:var(--cyan);font-weight:700">${formatUSD(t.fee)}</td>
-              <td>${t.type || "—"}</td>
-              <td>${t.date || "—"}</td>
+              <td>${escapeHTML(t.type || "—")}</td>
+              <td>${escapeHTML(t.date || "—")}</td>
               <td><span class="status-badge" style="background:${st.color}22;color:${st.color}">${st.icon} ${st.label}</span></td>
             </tr>`;
           }).join("")}
@@ -388,11 +389,12 @@ function renderTransfers() {
       </table>
     </div>
   `;
+  MarketPages.list(listEl.querySelector("tbody"), JSON.stringify(["transfers",seasonF,clubF]),12);
 }
 
 /* ========== RENDER: RUMORS ========== */
 function renderRumors() {
-  const rumors = Object.values(window.AppState.market.rumors || {})
+  const rumors = Object.entries(window.AppState.market.rumors || {}).map(([id,r])=>({...r,id}))
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   const listEl = document.getElementById("rumorsList");
@@ -401,26 +403,31 @@ function renderRumors() {
     return;
   }
 
-  listEl.innerHTML = rumors.map(r => {
+  listEl.innerHTML = '<div class="rumor-grid"></div>';
+  const grid = listEl.firstElementChild;
+  MarketPages.draw(grid,"rumors",rumors,12,page=>{
+    grid.innerHTML = page.map(r => {
     const st = statusLabel(r.status);
     return `
       <div class="rumor-card">
         <div class="rumor-header">
           <div>
-            <div class="rumor-title">${r.interestedClub} tem interesse em ${escapeHTML(r.playerName)}</div>
-            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px">${r.currentClub} → ${r.interestedClub}</div>
+            <div class="rumor-title">${escapeHTML(r.interestedClub ?? "—")} tem interesse em ${escapeHTML(r.playerName)}</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px">${escapeHTML(r.currentClub ?? "—")} → ${escapeHTML(r.interestedClub ?? "—")}</div>
           </div>
           <span class="status-badge" style="background:${st.color}22;color:${st.color}">${st.icon} ${st.label}</span>
         </div>
-        <div class="rumor-desc">${r.description}</div>
+        ${r.description ? `<details data-fold="rumor-${escapeHTML(r.id)}"><summary>Ver detalhes</summary><div class="rumor-desc">${escapeHTML(r.description)}</div></details>` : ""}
         <div class="rumor-meta">
-          <span>Confiabilidade: <strong style="color:var(--cyan)">${r.reliability}%</strong></span>
-          <span>${r.date}</span>
-          <span>${r.season}</span>
+          <span>Confiabilidade: <strong style="color:var(--cyan)">${escapeHTML(r.reliability ?? "—")}%</strong></span>
+          <span>${escapeHTML(r.date ?? "—")}</span>
+          <span>${escapeHTML(r.season ?? "—")}</span>
         </div>
       </div>
     `;
-  }).join("");
+    }).join("");
+    MarketPages.remember(grid,"rumors");
+  });
 }
 
 /* ========== RENDER: COMPARE ========== */
@@ -619,6 +626,7 @@ function renderRankings() {
       </table></div>
     ` : `<p class="empty-state">Nenhuma transferência registrada.</p>`;
   }
+  MarketPages.list(listEl.querySelector("tbody"), "rank:"+type,20);
 }
 
 /* ========== PERFIL DO AGENTE ========== */
@@ -685,7 +693,7 @@ function openPlayerProfile(key) {
     </div>
     ${window.ProfileViews?.contract(p) || ""}
 
-    <div class="section">
+    <div class="section value-section">
       <h2 class="section-h">Evolução do Valor</h2>
       ${MarketUI.historyMarkup(p)}
     </div>
@@ -730,10 +738,13 @@ function openPlayerProfile(key) {
       </div>
     </div>
 
-    <div class="section">
-      <h2 class="section-h">Transferências oficiais</h2>
-      ${MarketUI.transferTimeline(p)}
-      <h2 class="section-h">Histórico de clubes</h2>
+    <div class="section career-grid">
+      <details class="market-fold" data-fold="transfers" open>
+        <summary>Transferências oficiais</summary>
+        ${MarketUI.transferTimeline(p)}
+      </details>
+      <details class="market-fold" data-fold="clubs" open>
+      <summary>Histórico de clubes</summary>
       ${(() => {
         if (window.ProfileViews) return ProfileViews.career(p, getCareerHistory(p.key, p.name, p.club));
         const career = getCareerHistory(p.key, p.name, p.club);
@@ -748,11 +759,11 @@ function openPlayerProfile(key) {
           </tbody>
         </table></div>`;
       })()}
+      </details>
     </div>
 
-
-    <div class="section">
-      <h2 class="section-h">Informações</h2>
+    <details class="section market-fold" data-fold="extra">
+      <summary>Informações e contrato</summary>
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-label">Equipe Atual</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(p.club)}</div></div>
         <div class="kpi"><div class="kpi-label">Nacionalidade</div><div class="kpi-value" style="font-size:1.1rem">${escapeHTML(p.nationality)}</div></div>
@@ -761,8 +772,13 @@ function openPlayerProfile(key) {
         <div class="kpi"><div class="kpi-label">Salário</div><div class="kpi-value" style="font-size:1rem">${p.salary != null ? formatUSD(p.salary, true) : "—"}</div></div>
         <div class="kpi"><div class="kpi-label">Cláusula</div><div class="kpi-value" style="font-size:1rem">${p.releaseClause != null ? formatUSD(p.releaseClause, true) : "—"}</div></div>
       </div>
-    </div>
+    </details>
   `;
+  MarketPages.remember(content,p.key);
+  MarketPages.list(content.querySelector(".transfer-timeline"),"transfers:"+p.key,6);
+  MarketPages.list(content.querySelector(".career-table tbody"),"career:"+p.key,8);
+  MarketPages.list(content.querySelector(".agent-glory .glory-timeline"),"awards:"+p.key,6);
+  MarketPages.list(content.querySelector(".career-events ul"),"events:"+p.key,8);
 
   // Render chart
   requestAnimationFrame(() => MarketUI.renderHistory());
@@ -900,6 +916,7 @@ function renderValueChart(history) {
 
 /* ========== PERFIL DA EQUIPE ========== */
 function openClubProfile(clubName) {
+  window.watchMarketClub?.(clubName);
   const agents = getAllPlayersFlat().filter(isCompetitivePlayer).filter(p => p.club === clubName)
     .sort((a, b) => (b.marketValue || 0) - (a.marketValue || 0));
   const totalValue = agents.reduce((s, p) => s + (p.marketValue || 0), 0);
@@ -909,6 +926,10 @@ function openClubProfile(clubName) {
   showView("club-profile");
 
   const content = document.getElementById("clubProfileContent");
+  if (AppState.ui.clubError || AppState.ui.adminDataError) {
+    content.innerHTML = '<p role="alert">Não foi possível carregar a equipe.</p><button class="btn-gray" onclick="startMarketListeners()">Tentar novamente</button>';
+    return;
+  }
   content.innerHTML = `
     <button onclick="showView('clubs')" style="background:none;border:1px solid var(--border);color:var(--text-muted);padding:6px 12px;border-radius:8px;cursor:pointer;margin-bottom:20px;font-size:0.85rem">
       ← Voltar para Equipes
@@ -945,6 +966,9 @@ function openClubProfile(clubName) {
       </div>
     </div>
   `;
+  MarketPages.list(content.querySelector(".club-glory-grid"),"medals:"+clubName,9);
+  MarketPages.list(content.querySelector(".legacy-former .legacy-person-grid"),"former:"+clubName,12);
+  MarketPages.list(content.querySelector(".legacy-timeline"),"campaigns:"+clubName,8);
 }
 
 /* ========== INIT ========== */

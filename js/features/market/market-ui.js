@@ -22,7 +22,13 @@
     document.getElementById("marketHistoryChart").innerHTML = '<canvas id="valueChart"></canvas>';
     renderValueChart(rows);
     const target = document.getElementById("marketHistoryRows");
-    target.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Período</th><th>Valor de mercado</th></tr></thead><tbody>${rows.map(e => `<tr><td>${escapeHTML(e.label)}</td><td>${formatUSD(e.value, true)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="empty-state">Nenhuma alteração registrada neste período. Os valores atuais continuam disponíveis acima.</p>';
+    target.replaceChildren();
+    const body = document.createElement("div");
+    target.append(body);
+    const key = JSON.stringify(["values",player.key,source,document.getElementById("historySeason").value,document.getElementById("historyRound").value]);
+    MarketPages.draw(body,key,rows.slice().reverse(),6,page=>{
+      body.innerHTML = page.length ? `<div class="table-wrap"><table><thead><tr><th>Período</th><th>Valor de mercado</th></tr></thead><tbody>${page.map(e => `<tr><td>${escapeHTML(e.label)}</td><td>${formatUSD(e.value, true)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="empty-state">Nenhuma alteração registrada neste período. Os valores atuais continuam disponíveis acima.</p>';
+    });
   }
   function movementMarkup(player) {
     const v = Market.variation(player);

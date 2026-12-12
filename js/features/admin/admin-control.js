@@ -14,6 +14,7 @@
     ['ai','IA','Análises e conteúdos com revisão','✦','Ferramentas'],
     ['values','Valores em lote','Tabela completa com revisão','＄','Ferramentas'],
     ['photos','Fotos em lote','URLs e importação de imagens','▧','Ferramentas'],
+    ['check','Verificar integridade','Conferir agentes, vínculos e conquistas','✓','Manutenção'],
     ['backup','Backup e manutenção','Exportação, restauração e resets','⚙','Manutenção']
   ];
   tasks.push(['audit','Histórico de edições','Consulta restrita à administração','≡','Manutenção']);
@@ -160,7 +161,10 @@
     } catch(error){document.getElementById('adminControlStatus').textContent=error.message;}
   });
   document.addEventListener('input',event=>{if(event.target.id==='adminGlobalSearch')search();if(event.target.id.startsWith('acFilter') && event.target.tagName!=='SELECT'){if(event.target.id.startsWith('acFilterStaff'))renderStaffList();else renderDirectory();}if(event.target.closest('#adminTabContent'))pending();});
-  document.addEventListener('change',event=>{if(event.target.id==='adminTaskSelect'){renderAdminPanel(event.target.value);document.getElementById('adminTaskSelect').value=box().dataset.tab;return;}if(event.target.id==='adminAuditRecord'){requireAdmin();const entry=auditEntries().find(row=>row.key===event.target.value);document.getElementById('adminAuditContent').innerHTML=entry?MarketUI.auditMarkup(entry.record):'';return;}if(event.target.id.startsWith('acFilter') && event.target.tagName==='SELECT'){if(event.target.id.startsWith('acFilterStaff'))renderStaffList();else renderDirectory();}if(event.target.closest('#adminTabContent'))pending();});
+  document.addEventListener('change',event=>{if(event.target.id==='adminTaskSelect'){renderAdminPanel(event.target.value);document.getElementById('adminTaskSelect').value=box().dataset.tab;return;}if(event.target.id==='adminAuditRecord'){requireAdmin();const entry=auditEntries().find(row=>row.key===event.target.value);const panel=document.getElementById('adminAuditContent');
+      panel.innerHTML=entry?MarketUI.auditMarkup(entry.record):'';
+      MarketPages.list(panel.querySelector('tbody'),'audit:'+event.target.value,8);
+      return;}if(event.target.id.startsWith('acFilter') && event.target.tagName==='SELECT'){if(event.target.id.startsWith('acFilterStaff'))renderStaffList();else renderDirectory();}if(event.target.closest('#adminTabContent'))pending();});
   document.addEventListener('keydown',event=>{
     if(event.key==='Tab' && opened() && !document.querySelector('dialog[open],#aiReviewOverlay.open')) {
       const items=[...box().querySelectorAll('button,input,select,textarea,a[href]')].filter(el=>!el.disabled && el.getClientRects().length);

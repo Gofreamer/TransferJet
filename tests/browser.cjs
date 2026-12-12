@@ -82,6 +82,84 @@ const root = path.resolve(__dirname, '..');
       await page.waitForFunction(name => window.AppState.ui.currentView === name, name);
       assert.equal(await page.locator(`#view-${name}`).evaluate(el => !el.classList.contains('hidden')), true);
     }
+    await scenario('Layout: paginação e seções preservam filtros, registros e limites no celular',async page=>{
+      await ready(page,'?player=Alpha_Alice');
+      await page.evaluate(()=>{
+        const market=__mockData.market;
+        market.players.Alpha_Alice.valueEvents={};
+        for(let i=1;i<=25;i++){
+          const season=i===1?'T1':'T2';
+          market.players.Alpha_Alice.valueEvents['v'+i]={at:i,kind:'recorded',season,round:i,value:1000000+i};
+          market.transfers['t'+i]={season,playerKey:'Alpha_Alice',playerName:'Alice',from:'Beta',to:'Alpha',status:'oficial',fee:i,date:'2227-01-'+String(i).padStart(2,'0')};
+          market.rumors['r'+i]={playerName:'Alice',currentClub:'Alpha',interestedClub:'Beta',season,description:'Notícia '+i,date:'2227-01-01',reliability:75,status:'interesse'};
+          market.fantasy.rounds['r'+i]={id:'r'+i,rodadaNumber:i,seasonId:'T2',status:'OPEN'};
+        }
+        __mockEmit();
+      });
+      const before=await page.evaluate(()=>JSON.stringify(__mockData));
+      const next=selector=>page.locator(selector+' [data-next]').click();
+      await page.waitForSelector('#marketHistoryRows [data-next]');
+      await next('#marketHistoryRows');
+      assert.match(await page.locator('#marketHistoryRows tbody').innerText(),/Rodada 19/);
+      await page.locator('#historySeason').selectOption('T1');
+      assert.equal(await page.locator('#marketHistoryRows tr').count(),2);
+      assert.equal(await page.locator('#marketHistoryRows .market-pages').count(),0);
+      await page.locator('#historySeason').selectOption('');
+      await next('[data-fold="transfers"]');
+      assert.equal(await page.locator('.transfer-timeline li').count(),6);
+      await page.locator('[data-fold="clubs"] > summary').click();
+      await page.locator('[data-fold="extra"] > summary').click();
+      await noOverflow(page);
+      await page.setViewportSize({width:1440,height:900});
+      await page.locator('.value-section').scrollIntoViewIfNeeded();
+      await screenshot(page,'historico-paginado',false);
+      await page.setViewportSize({width:360,height:800});
+      await page.evaluate(()=>showView('transfers'));
+      await next('#transfersList');
+      assert.equal(await page.locator('#transfersList tbody tr').count(),12);
+      await page.locator('#transferSeasonFilter').selectOption('T1');
+      assert.equal(await page.locator('#transfersList tbody tr').count(),1);
+      await page.evaluate(()=>showView('rankings'));
+      await next('#rankingsList');
+      assert.equal(await page.locator('#rankingsList tbody td').first().innerText(),'#21');
+      await page.evaluate(()=>showView('rumors'));
+      await next('#rumorsList');
+      await page.locator('#rumorsList summary').first().click();
+      assert.match(await page.locator('#rumorsList .rumor-desc').first().innerText(),/Notícia 13/);
+      await noOverflow(page);
+      await page.evaluate(()=>{enterFantasyMode();showFantasyView('rounds');});
+      await next('#fxContent');
+      assert.equal(await page.locator('.fx-round-card').count(),12);
+      await noOverflow(page);
+      assert.equal(await page.evaluate(()=>JSON.stringify(__mockData)),before);
+    },{},{width:360,height:800});
+
+    await scenario('Evolução: diagnóstico administrativo somente leitura e carreira sem dados de auditoria',async page=>{
+      await ready(page,'?player=Alpha_Alice');
+      const before=await page.evaluate(()=>JSON.stringify(__mockData));
+      await page.locator('.career-events summary').click();
+      assert.match(await page.locator('.career-events').innerText(),/Aposentadoria · Alpha/);
+      assert.doesNotMatch(await page.locator('.career-events').innerText(),/privado/);
+      await page.evaluate(()=>openAdmin());
+      await page.locator('#adminTaskSelect').selectOption('check');
+      await page.locator('.market-check').getByText(/ainda no elenco/).waitFor();
+      await page.locator('.market-check button').click();
+      await noOverflow(page);
+      assert.equal(await page.evaluate(()=>JSON.stringify(__mockData)),before);
+      await screenshot(page,'diagnostico',false);
+    },{admin:true,players:{Alpha_Alice:{name:'Alice',team:'Alpha',status:'aposentado',changeLog:{
+      old:{at:123,actor:'privado',changes:{status:{before:'ativo',after:'aposentado'}}}
+    }}}},{width:375,height:812});
+
+    await scenario('Evolução: visitante acompanha um clube por vez sem carregar arquivos internos',async page=>{
+      await ready(page,'?club=Alpha');
+      await page.waitForFunction(()=>ProfileData.clubProfile('Alpha').description==='Primeira');
+      await page.evaluate(()=>openClubProfile('Beta'));
+      await page.waitForFunction(()=>ProfileData.clubProfile('Beta').description==='Segunda');
+      assert.deepEqual(await page.evaluate(()=>__mockSubscriptions.map(s=>s.path).filter(path=>/clubProfiles|syncedMatches|staffArchive/.test(path))),['settings/clubProfiles/club_42-65-74-61']);
+      assert.equal(await page.evaluate(()=>{try{MarketCheck.render();return false;}catch{return true;}}),true);
+    },{settings:{clubProfiles:{'club_41-6c-70-68-61':{description:'Primeira'},'club_42-65-74-61':{description:'Segunda'}}}});
+
     await scenario('Legado: aposentadoria aparece no último clube e abre o perfil', async page=>{
       await ready(page,'?club=Alpha');
       const former=page.locator('.legacy-former-person').filter({hasText:'Alice'});
@@ -649,11 +727,14 @@ const root = path.resolve(__dirname, '..');
         fantasy.settings = { ...fantasy.settings, currentRoundId: 'r2', marketStatus: 'OPEN' };
         fantasy.rounds.r2 = { id: 'r2', seasonId: 'T2', rodadaNumber: 2, status: 'OPEN' };
         __mockEmit();
-        await fxAdminRebuildNpcs();
+        document.getElementById('fxAutoOnOpen').checked=true;
+        await fxAdminOpenMarket();
       });
+      assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.lastSquadRoundId),'r2');
+      await page.evaluate(()=>fxAdminRebuildNpcs('r2'));
       assert.equal(await page.evaluate(() => __mockData.market.fantasy.participants.manual.lastSquadSource), 'deterministic');
     }, {
-      admin: true, expectedWrites: 4,
+      admin: true, expectedWrites: 5,
       rosters: Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['Equipe ' + i,
         [{ n: 'Agente A' + i, role: 'titular' }, { n: 'Agente B' + i, role: 'titular' }]])),
       players: Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['A', 'B'].map(letter => [
@@ -675,7 +756,8 @@ const root = path.resolve(__dirname, '..');
 
     await scenario('Otimização: Fantasy sob demanda, atualizações agrupadas e nick preservado durante digitação', async page => {
       await ready(page);
-      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 10, 'Fantasy não lê ao abrir mercado');
+      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 15);
+      assert.deepEqual(await page.evaluate(() => __mockSubscriptions.map(s=>s.path).filter(path=>/^(fantasy|cards|settings$|settings\/(clubProfiles|syncedMatches|staffArchive))/.test(path))), []);
       await page.evaluate(() => {
         window.__paints = 0; const refresh = AppRouter.refresh;
         AppRouter.refresh = (...args) => { window.__paints++; return refresh(...args); };
@@ -697,7 +779,7 @@ const root = path.resolve(__dirname, '..');
       await page.locator('#fxContent').getByRole('button', { name: 'Entrar', exact: true }).click();
       assert.equal(await page.evaluate(() => getMyFantasyParticipant().displayName), 'Richard');
       await page.evaluate(() => { showFantasyView('market'); showFantasyView('squad'); });
-      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 15);
+      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 20);
       await page.evaluate(() => stopDataListeners());
       assert.equal(await page.evaluate(() => __mockSubscriptions.length), 0);
     });
@@ -706,7 +788,7 @@ const root = path.resolve(__dirname, '..');
       await ready(page);
       await page.evaluate(() => { openAdmin(); renderAdminPanel('fantasy'); });
       await page.waitForSelector('#fxBudget');
-      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 15);
+      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 23);
       await page.locator('#fxBudget').fill('3500000');
       await page.evaluate(() => __mockEmit());
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -718,11 +800,11 @@ const root = path.resolve(__dirname, '..');
       await ready(page, '?fantasy=hub');
       await page.waitForSelector('#fxContent .fx-state-card');
       assert.match(await page.locator('#fxContent').innerText(), /Não foi possível carregar/);
-      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 14);
+      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 19);
       await page.evaluate(() => { __testConfig.fantasyDenied = false; });
       await page.locator('#fxContent').getByRole('button', { name: 'Tentar novamente' }).click();
       await page.waitForSelector('.fx-hub');
-      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 15);
+      assert.equal(await page.evaluate(() => __mockSubscriptions.length), 20);
       await noOverflow(page);
     }, { fantasyDenied: true }, { width: 320, height: 740 });
 
@@ -1139,7 +1221,8 @@ const root = path.resolve(__dirname, '..');
       await page.evaluate(()=>{__mockData.market.players.Alpha_Alice.name='Álice';__mockData.market.players.Alpha_Alice.statsSeason='C.2';__mockData.jet.liga.rosters['Águias']=[];__mockEmit();});
       await page.locator('#adminBtn').click();
       assert.equal(await page.locator('#adminBox').getAttribute('data-tab'),'home');
-      assert.equal(await page.locator('.ac-shortcut').count(),11);
+      assert.equal(await page.locator('.ac-shortcut').count(),12);
+      assert.equal(await page.locator('.ac-shortcut[data-ac-tab="check"]').count(),1);
       assert.equal(await page.locator('#adminValuesTable').count(),0);
       assert.equal(await page.evaluate(()=>document.activeElement.id),'adminGlobalSearch');
       await page.locator('.ac-shortcut').last().focus();await page.keyboard.press('Tab');
