@@ -96,6 +96,24 @@
       const arrival=previous[0]?.to===name && previous[0].date!==previous[1]?.date ? previous[0] : null;
       members.push({name:memberName,playerId:id,fromCycle:arrival?.season,fromDate:arrival?.date,toCycle:exit.season,toDate:exit.date,binding:'Transferência oficial',teamName:exit.to,automatic:true});
     });
+    // A aposentadoria mantém a equipe no Market, mas não gera transferência.
+    for (const player of players) {
+      if (player.status !== "aposentado" || AppState.market.players?.[player.key]?.team !== name) continue;
+      const stays = Object.values(player.careerHistory || {}).filter(row =>
+        row?.teamKind === "league" && row.teamName === name &&
+        (!row.playerId || row.playerId === player.id || row.playerId === "legacy:" + player.key));
+      // Com várias passagens, não atribuir datas de uma delas à aposentadoria.
+      const stay = stays.length === 1 ? stays[0] : {};
+      const toCycle = /^atual$/i.test(String(stay.toCycle || "").trim()) ? "" : stay.toCycle;
+      const exists = members.some(row => {
+        if (resolvePerson(row,players) !== player) return false;
+        if (row.toDate && stay.toDate) return row.toDate === stay.toDate;
+        if (row.toCycle && toCycle) return Market.normalize(row.toCycle) === Market.normalize(toCycle);
+        return !row.automatic;
+      });
+      if (!exists) members.push({name:player.name, playerId:player.id, fromCycle:stay.fromCycle,
+        fromDate:stay.fromDate, toCycle, toDate:stay.toDate, binding:"Aposentadoria", automatic:true});
+    }
     if (!members.length) return "";
     return `<section class="legacy-panel legacy-wide legacy-former"><div class="legacy-section-title"><span class="eyebrow">PARTE DO NOSSO CAMINHO</span><h2>Ex-integrantes</h2></div><div class="legacy-person-grid">${members.map(row=>{
       const person=row.automatic && !row.playerId ? null : resolvePerson(row,players);

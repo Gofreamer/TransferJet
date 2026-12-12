@@ -26,8 +26,25 @@
     if (button) window.ProfileEditor?.openAgent(button.dataset.editClubStart, "club-start");
   });
   const unknown = value => value || "informação não registrada";
+  const icons = { nacional:"🥇",lji:"🥈",mundial:"🏆",eventoEspecial:"🏅",individual:"⭐" };
+  function clubCard({row, player}) {
+    const type = ProfileData.achievementTypes[row.type] || "Conquista";
+    const result = [row.result, row.season].filter(Boolean).map(e).join(" · ");
+    const details = [row.competitionName && type, row.type === "individual" ? "Prêmio individual" : "Conquista coletiva",
+      row.date, row.officialId && "Campeonato registrado"].filter(Boolean).map(e).join(" · ");
+    return `<article class="glory-card">
+      <details>
+        <summary>
+          <span class="glory-icon" aria-hidden="true">${icons[row.type] || "🏆"}</span>
+          <span>${e(row.competitionName || type)}${result ? `<span class="glory-result">${result}</span>` : ""}</span>
+        </summary>
+        <small>${details}</small>
+        ${row.notes ? `<p class="glory-notes">${e(row.notes)}</p>` : ""}
+      </details>
+      <div class="club-glory-links"><button type="button" class="text-button" data-premium-player="${e(player.key)}">${e(player.name)} ↗</button> · ${clubName(row.teamName,row.teamKind)}</div>
+    </article>`;
+  }
   function achievementCards(entries, staff = false) {
-    const icons = { nacional:"🥇",lji:"🥈",mundial:"🏆",eventoEspecial:"🏅",individual:"⭐" };
     return `<div class="glory-timeline">${entries.map(({row,player})=>`<article class="glory-card"><span class="glory-icon" aria-hidden="true">${icons[row.type] || "🏆"}</span><div><span class="eyebrow">${e(ProfileData.achievementTypes[row.type] || "Conquista")}</span><h3>${e(unknown(row.competitionName))}</h3><p class="glory-result">${e(unknown(row.result))}</p>${player ? `<p>Agente: <button class="text-button" data-premium-player="${e(player.key)}">${e(player.name)} ↗</button></p>` : ""}<dl><div><dt>Equipe representada</dt><dd>${row.teamName ? clubName(row.teamName,row.teamKind) : unknown("")}</dd></div><div><dt>Ciclo / temporada</dt><dd>${e(unknown(row.season))}</dd></div><div><dt>Data</dt><dd>${e(unknown(row.date))}</dd></div></dl>${row.notes ? `<p class="glory-notes">${e(row.notes)}</p>` : ""}<small>${staff ? "Conquista como manager / coach" : row.type==='individual' ? "Prêmio individual" : "Conquista coletiva"}${row.officialId ? " · Campeonato registrado" : ""}</small></div></article>`).join("")}</div>`;
   }
   function achievements(p) {
@@ -46,7 +63,7 @@
     getAllPlayersFlat().forEach(player=>Object.values(player.achievements || {}).forEach(row=>{
       if (row.playerId === player.id && row.teamKind === "league" && row.teamName === name && row.teamKey === ProfileData.clubKey(name)) entries.push({row,player});
     }));
-    return entries.length ? `<details class="section club-agent-glory history-disclosure" data-club-achievements="${e(name)}"${expandedClubAchievements.has(name)?' open':''}><summary class="history-disclosure-summary"><h2>Conquistas históricas dos agentes</h2></summary><div class="history-disclosure-content"><p class="market-note">Participações individuais pela equipe. Não alteram o quadro de títulos institucionais nem o elenco atual.</p>${achievementCards(entries)}</div></details>` : "";
+    return entries.length ? `<details class="section club-agent-glory history-disclosure" data-club-achievements="${e(name)}"${expandedClubAchievements.has(name)?' open':''}><summary class="history-disclosure-summary"><h2>Conquistas históricas dos agentes</h2></summary><div class="history-disclosure-content"><p class="market-note">Participações individuais pela equipe. Não alteram o quadro de títulos institucionais nem o elenco atual.</p><div class="club-glory-grid">${entries.map(clubCard).join("")}</div></div></details>` : "";
   }
   document.addEventListener('toggle',event=>{
     const el=event.target;

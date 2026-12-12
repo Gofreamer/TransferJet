@@ -82,6 +82,18 @@ const root = path.resolve(__dirname, '..');
       await page.waitForFunction(name => window.AppState.ui.currentView === name, name);
       assert.equal(await page.locator(`#view-${name}`).evaluate(el => !el.classList.contains('hidden')), true);
     }
+    await scenario('Legado: aposentadoria aparece no último clube e abre o perfil', async page=>{
+      await ready(page,'?club=Alpha');
+      const former=page.locator('.legacy-former-person').filter({hasText:'Alice'});
+      assert.match(await former.innerText(),/Temporada 1 → Temporada 3/);
+      assert.match(await former.innerText(),/Aposentadoria/);
+      await former.locator('[data-premium-player]').click();
+      await view(page,'player-profile');
+      assert.match(await page.locator('.profile-meta').innerText(),/Aposentado/);
+      assert.equal(await page.evaluate(()=>__writes.length),0);
+    },{players:{Alpha_Alice:{name:'Alice',status:'aposentado',team:'Alpha',careerHistory:{
+      first:{teamName:'Alpha',teamKind:'league',fromCycle:'Temporada 1',toCycle:'Temporada 3'}
+    }}}});
     await scenario('aposentados exibem status sem selo de titular na lista e no perfil', async page => {
       await ready(page, '?view=players');
       const card=page.locator('#playersList .card').filter({has:page.locator('.card-title', {hasText:'Alice'})});
@@ -993,6 +1005,33 @@ const root = path.resolve(__dirname, '..');
       await page.locator('.history-disclosure-summary').focus();await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('.club-agent-glory').open);
       assert.match(await page.locator('.club-agent-glory').innerText(),/Nacional histórico/);
+      const card = page.locator('.club-glory-grid .glory-card');
+      assert.ok((await card.boundingBox()).height < 120);
+      assert.doesNotMatch(await card.innerText(),/informação não registrada/);
+      await card.locator('summary').click();
+      assert.match(await card.innerText(),/Conquista coletiva/);
+      await card.locator('summary').click();
+      assert.equal(await card.locator('small').isVisible(),false);
+      const initialSize = page.viewportSize();
+      await card.evaluate(el=>{
+        for (const name of ['Liga Nova Coreana','Copa Internacional de Clubes']) {
+          const copy = el.cloneNode(true);
+          copy.querySelector('summary span:last-child').firstChild.textContent = name;
+          el.parentElement.append(copy);
+        }
+      });
+      for (const width of [1280, 768, 360]) {
+        await page.setViewportSize({width,height:800});
+        const grid = page.locator('.club-glory-grid');
+        assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width===1280?3:width===768?2:1);
+        await noOverflow(page);
+        if (process.env.SCREENSHOT_DIRECTORY) await page.locator('.club-agent-glory').screenshot({
+          style:'#profileFeedback { visibility:hidden }',
+          path:path.join(process.env.SCREENSHOT_DIRECTORY,'club-compact-'+width+'.png')
+        });
+      }
+      await page.setViewportSize(initialSize);
+      await page.locator('.club-glory-grid .glory-card:nth-child(n+2)').evaluateAll(cards=>cards.forEach(el=>el.remove()));
       await page.evaluate(()=>__mockEmit());
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert.equal(await page.locator('.club-agent-glory .glory-card').isVisible(),true);

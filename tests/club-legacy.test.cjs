@@ -61,3 +61,23 @@ test('legado projeta passagens oficiais antigas, com entrada conhecida e sem dup
   assert.match(html,/Registro manual/);assert.doesNotMatch(html,/Rumor/);
   assert.equal(JSON.stringify(c.AppState),before);
 });
+test('aposentadoria mantém o histórico no último clube sem alterar elenco nem duplicar registros',()=>{
+  const c=setup({});
+  const person=c.AppState.market.players['KOF 12_Jenny'];
+  Object.assign(person,{status:'aposentado',team:'KOF 12',careerHistory:{first:{
+    teamKind:'league',teamName:'KOF 12',playerId:'legacy:KOF 12_Jenny',fromCycle:'Temporada 1',toCycle:'Temporada 3'
+  }}});
+  const before=JSON.stringify(c.AppState);
+  const html=c.ClubLegacy.body('KOF 12');
+  assert.match(html,/Temporada 1 → Temporada 3/);
+  assert.match(html,/Aposentadoria/);
+  assert.match(html,/data-premium-player="KOF 12_Jenny"/);
+  assert.doesNotMatch(c.ClubLegacy.body('Other'),/Jenny/);
+  assert.equal(JSON.stringify(c.AppState),before);
+  c.AppState.market.settings.clubProfiles[c.ProfileData.clubKey('KOF 12')].formerMembers={one:{name:'Jenny',toCycle:'Temporada 3'}};
+  assert.equal(c.ClubLegacy.body('KOF 12').match(/legacy-former-person/g).length,1);
+  person.team='Other';
+  assert.match(c.ClubLegacy.body('Other'),/Entrada não registrada → Saída não registrada/);
+  person.status='ativo';
+  assert.doesNotMatch(c.ClubLegacy.body('Other'),/Aposentadoria/);
+});
